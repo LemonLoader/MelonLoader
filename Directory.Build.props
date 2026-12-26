@@ -113,6 +113,8 @@
 		<MonoModUtilsVersion>25.0.14</MonoModUtilsVersion>
 		<MonoModRuntimeDetourVersion>25.3.6</MonoModRuntimeDetourVersion>
 		<HarmonyXVersion>2.16.1</HarmonyXVersion>
+		<!-- LemonLoader/Il2CppInterop, android-backport -->
+		<Il2CppInteropVersion>1.6.0-ci.40-arm64</Il2CppInteropVersion>
 		<LibPrefix>lib</LibPrefix>
 		<LibExt>.a</LibExt>
 	</PropertyGroup>
