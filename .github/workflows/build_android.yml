@@ -98,8 +98,8 @@ jobs:
 
       - name: Build LemonLoader
         run: |
-          # NuGet merges this with MelonLoader/NuGet.config
-          '<configuration><packageSources><add key="forks" value="feed" /></packageSources></configuration>' | Set-Content NuGet.config
+          # NuGet merges this with MelonLoader/NuGet.config. nuget.trev.app only has the forks, which are built here
+          '<configuration><packageSources><add key="forks" value="feed" /></packageSources><disabledPackageSources><add key="nuget.trev.app" value="true" /></disabledPackageSources></configuration>' | Set-Content NuGet.config
 
           function Get-ForkVersion($id) {
             $package = @(Get-Item "feed/$id.*-$env:FORK_SUFFIX.nupkg")
