@@ -74,7 +74,11 @@ internal static unsafe class BootstrapInterop
 
     internal static unsafe void NativeHookAttachDirect(nint target, nint detour)
     {
+#if ANDROID && NET6_0_OR_GREATER
+        *(nint*)target = NearHooks.NearHookManager.Attach(*(nint*)target, detour);
+#else
         Library.NativeHookAttach((nint*)target, detour);
+#endif
     }
 
     public static unsafe void NativeHookDetach(nint target, nint detour)
@@ -88,7 +92,11 @@ internal static unsafe class BootstrapInterop
     
     internal static unsafe void NativeHookDetachDirect(nint target, nint detour)
     {
+#if ANDROID && NET6_0_OR_GREATER
+        NearHooks.NearHookManager.Detach(*(nint*)target);
+#else
         Library.NativeHookDetach((nint*)target, detour);
+#endif
     }
 
     // Herp: This unfortunately needs to return a string with the error message

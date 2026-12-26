@@ -15,6 +15,9 @@ using MelonLoader.Fixes.Dotnet;
 using MelonLoader.Fixes.Il2CppInterop;
 using MelonLoader.InternalUtils;
 using MelonLoader.Resolver;
+#if ANDROID
+using MelonLoader.NearHooks;
+#endif
 
 [assembly: MelonLoader.PatchShield]
 
@@ -60,9 +63,15 @@ namespace MelonLoader.Support
                     Il2CppInteropLibraryResolver);
             }
 
+#if ANDROID
+            IDetourProvider detourProvider = NearHookManager.Provider;
+#else
+            IDetourProvider detourProvider = new MelonDetourProvider();
+#endif
+
             Il2CppInteropRuntime runtime = Il2CppInteropRuntime.Create(new()
             {
-                DetourProvider = new MelonDetourProvider(),
+                DetourProvider = detourProvider,
                 UnityVersion = new(
                     InternalUtils.UnityInformationHandler.EngineVersion.Major,
                     InternalUtils.UnityInformationHandler.EngineVersion.Minor,
