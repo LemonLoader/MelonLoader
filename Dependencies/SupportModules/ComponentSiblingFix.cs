@@ -2,6 +2,7 @@
 using UnityEngine;
 
 #if SM_Il2Cpp
+using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
 #else
 using System.Linq;
@@ -16,6 +17,9 @@ namespace MelonLoader.Support
 
 #if SM_Il2Cpp
         private delegate void SetAsLastSiblingDelegate(IntPtr transformptr);
+
+        // Unity 6 renamed the icall, and it takes the native object instead of the Il2Cpp one
+        private static bool _usesNativePtr;
 #else
         private static MethodInfo _methodInfo;
         private delegate void SetAsLastSiblingDelegate(Transform obj);
@@ -44,9 +48,19 @@ namespace MelonLoader.Support
             try
             {
 #if SM_Il2Cpp
-                _method = IL2CPP.ResolveICall<SetAsLastSiblingDelegate>("UnityEngine.Transform::SetAsLastSibling");
-                if (_method == null)
+                if (_method != null)
+                    return true;
+
+                IntPtr icall = IL2CPP.il2cpp_resolve_icall("UnityEngine.Transform::SetAsLastSibling");
+                if (icall == IntPtr.Zero)
+                {
+                    icall = IL2CPP.il2cpp_resolve_icall("UnityEngine.Transform::SetAsLastSibling_Injected");
+                    _usesNativePtr = true;
+                }
+                if (icall == IntPtr.Zero)
                     throw new Exception("Unable to find Internal Call for UnityEngine.Transform::SetAsLastSibling");
+
+                _method = Marshal.GetDelegateForFunctionPointer<SetAsLastSiblingDelegate>(icall);
 #else
                 _methodInfo = typeof(Transform).GetMethods(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(x => (
                     (x.Name == nameof(SetAsLastSibling))
@@ -66,6 +80,21 @@ namespace MelonLoader.Support
             return true;
         }
 
+#if SM_Il2Cpp
+        private static IntPtr GetPointer(Transform transform)
+        {
+            if (!_usesNativePtr)
+                return IL2CPP.Il2CppObjectBaseToPtrNotNull(transform);
+
+            IntPtr nativePtr = GetNativePointer(transform);
+            if (nativePtr == IntPtr.Zero)
+                throw new Exception("The Transform has no native object");
+            return nativePtr;
+        }
+
+        private static IntPtr GetNativePointer(Transform transform) => transform.m_CachedPtr;
+#endif
+
         private static bool InvokeMethod(Component obj)
         {
             if (_failure || (_method == null))
@@ -74,8 +103,8 @@ namespace MelonLoader.Support
             try
             {
 #if SM_Il2Cpp
-                _method(IL2CPP.Il2CppObjectBaseToPtrNotNull(obj.transform));
-                _method(IL2CPP.Il2CppObjectBaseToPtrNotNull(obj.gameObject.transform));
+                _method(GetPointer(obj.transform));
+                _method(GetPointer(obj.gameObject.transform));
 #else
                 _method(obj.transform);
                 _method(obj.gameObject.transform);
