@@ -1,0 +1,153 @@
+name: Build LemonLoader
+
+on:
+  push:
+    branches: [ v2-backport ]
+  pull_request:
+    branches: [ v2-backport ]
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Build configuration
+        type: choice
+        options: [ Release, Debug ]
+        default: Release
+      monomod_ref:
+        description: MonoMod branch, tag or commit
+        default: android-support-temp
+      il2cppinterop_ref:
+        description: Il2CppInterop branch, tag or commit
+        default: android-backport
+
+permissions:
+  contents: read
+
+env:
+  CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+  # .NET runtime that ships in the zip
+  RUNTIME_VERSION: 10.0.16
+  FORK_SUFFIX: lemon.${{ github.run_number }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    name: Build melon_data
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Configure git
+        run: git config --global core.autocrlf input
+
+      # side by side, so MelonLoader's MSBuild and NuGet files don't apply to the forks
+      - name: Checkout MelonLoader
+        uses: actions/checkout@v7
+        with:
+          path: MelonLoader
+
+      - name: Checkout MonoMod
+        uses: actions/checkout@v7
+        with:
+          repository: TrevTV/MonoMod
+          ref: ${{ inputs.monomod_ref || 'android-support-temp' }}
+          path: MonoMod
+
+      - name: Checkout Il2CppInterop
+        uses: actions/checkout@v7
+        with:
+          repository: LemonLoader/Il2CppInterop
+          ref: ${{ inputs.il2cppinterop_ref || 'android-backport' }}
+          path: Il2CppInterop
+
+      # each fork's global.json picks its own SDK
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+
+      - name: Pack MonoMod
+        working-directory: MonoMod
+        run: |
+          New-Item -ItemType Directory -Force ../feed | Out-Null
+          # packing RuntimeDetour builds the other two; they can't be packed in parallel
+          foreach ($name in 'RuntimeDetour', 'Core', 'Utils') {
+            $noBuild = if ($name -eq 'RuntimeDetour') { @() } else { @('--no-build', '--no-restore') }
+            dotnet pack "src/MonoMod.$name/MonoMod.$name.csproj" -c Release "-p:VersionSuffix=$env:FORK_SUFFIX" -o ../feed @noBuild
+            # package validation can fail the command after the package was written
+            if (-not (Test-Path "../feed/MonoMod.$name.*-$env:FORK_SUFFIX.nupkg")) { throw "MonoMod.$name was not packed" }
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Pack Il2CppInterop
+        working-directory: Il2CppInterop
+        run: |
+          New-Item -ItemType Directory -Force ../feed | Out-Null
+          # these two build Common and Runtime, and every project packs itself on build
+          foreach ($name in 'HarmonySupport', 'Generator') {
+            dotnet build "Il2CppInterop.$name/Il2CppInterop.$name.csproj" -c Release "-p:VersionSuffix=$env:FORK_SUFFIX"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Copy-Item "bin/NuGet/*-$env:FORK_SUFFIX.nupkg" ../feed
+
+      - name: Build LemonLoader
+        run: |
+          # NuGet merges this with MelonLoader/NuGet.config
+          '<configuration><packageSources><add key="forks" value="feed" /></packageSources></configuration>' | Set-Content NuGet.config
+
+          function Get-ForkVersion($id) {
+            $package = @(Get-Item "feed/$id.*-$env:FORK_SUFFIX.nupkg")
+            if ($package.Count -ne 1) { throw "Expected one $id package, found $($package.Count)" }
+            $package[0].BaseName.Substring($id.Length + 1)
+          }
+
+          ./MelonLoader/build-android.ps1 -Configuration $env:CONFIGURATION -Property @(
+            "MonoModUtilsVersion=$(Get-ForkVersion MonoMod.Utils)"
+            "MonoModRuntimeDetourVersion=$(Get-ForkVersion MonoMod.RuntimeDetour)"
+            "Il2CppInteropVersion=$(Get-ForkVersion Il2CppInterop.Runtime)"
+          )
+
+      - name: Assemble melon_data
+        run: |
+          $out = "MelonLoader/Output/$env:CONFIGURATION/android-arm64"
+          New-Item -ItemType Directory -Force melon_data/native, melon_data/dotnet/native | Out-Null
+
+          Copy-Item "$out/MelonLoader" melon_data/MelonLoader -Recurse
+          Copy-Item "$out/libmain.so" melon_data/native
+          # glibc build, can't load on Android
+          Remove-Item melon_data/MelonLoader/Dependencies/Il2CppAssemblyGenerator/libcapstone.so -ErrorAction Ignore
+
+          $id = 'microsoft.netcore.app.runtime.android-arm64'
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$id/$env:RUNTIME_VERSION/$id.$env:RUNTIME_VERSION.nupkg" -OutFile runtime.zip
+          Expand-Archive runtime.zip runtime
+          Copy-Item runtime/runtimes/android-arm64/lib melon_data/dotnet/lib -Recurse
+          Copy-Item runtime/runtimes/android-arm64/native/* melon_data/dotnet/native -Exclude *.a
+          Copy-Item runtime/LICENSE.TXT, runtime/THIRD-PARTY-NOTICES.TXT melon_data/dotnet
+
+          foreach ($file in 'native/libmain.so', 'dotnet/native/libcoreclr.so', 'dotnet/native/libclrjit.so',
+              'dotnet/lib/net10.0/System.Private.CoreLib.dll', 'MelonLoader/net6/MelonLoader.dll', 'MelonLoader/net6/MelonLoader.NativeHost.dll',
+              'MelonLoader/Dependencies/Il2CppAssemblyGenerator/Il2CppAssemblyGenerator.dll', 'MelonLoader/Dependencies/SupportModules/Il2Cpp.dll') {
+            if (-not (Test-Path "melon_data/$file")) { throw "melon_data is missing $file" }
+          }
+
+          # NuGet can quietly pick another version, so check what was really used
+          foreach ($name in 'MonoMod.Core', 'MonoMod.Utils', 'MonoMod.RuntimeDetour', 'Il2CppInterop.Common',
+              'Il2CppInterop.Runtime', 'Il2CppInterop.Generator', 'Il2CppInterop.HarmonySupport') {
+            $version = (Get-Item "melon_data/MelonLoader/net6/$name.dll").VersionInfo.ProductVersion
+            if ($version -notlike "*-$env:FORK_SUFFIX*") { throw "$name $version is not the fork build" }
+            Write-Host "$name $version"
+          }
+
+      # the artifact downloads as melon_data.zip with MelonLoader, dotnet and native at its root
+      - name: Upload melon_data
+        uses: actions/upload-artifact@v7
+        with:
+          name: melon_data${{ env.CONFIGURATION == 'Debug' && '_debug' || '' }}
+          path: melon_data
+          if-no-files-found: error
