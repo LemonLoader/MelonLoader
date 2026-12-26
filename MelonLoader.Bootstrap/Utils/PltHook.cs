@@ -46,9 +46,18 @@ internal static partial class PltHook
         if (!FindUnityPlayerLibrary()
             || !LoadUnityPlayerLibrary())
             return;
-        
+
         nint pltHook = IntPtr.Zero;
-        if (PlthookOpenByHandle(ref pltHook, PlayerModuleHandle) != 0)
+        bool opened = PlthookOpenByHandle(ref pltHook, PlayerModuleHandle) == 0;
+#if ANDROID
+        // Android's plthook finds the module through an exported _end/_start, which many libunity builds lack or keep local
+        if (!opened && NativeLibrary.TryGetExport(PlayerModuleHandle, "JNI_OnLoad", out nint anyExport))
+        {
+            MelonDebug.Log($"plthook_open_by_handle failed ({Marshal.PtrToStringAuto(PlthookError())}), opening by address");
+            opened = PlthookOpenByAddress(ref pltHook, anyExport) == 0;
+        }
+#endif
+        if (!opened)
         {
             Core.Logger.Error($"plthook_open_by_handle error: {Marshal.PtrToStringAuto(PlthookError())}");
             PlayerFilePath = null;
@@ -77,11 +86,13 @@ internal static partial class PltHook
             return false;
         if (PlayerModuleHandle != IntPtr.Zero)
             return true;
-        
+
         MelonDebug.Log($"Attempting to use UnityPlayer: '{PlayerFilePath}'");
-        
+
 #if WINDOWS
         PlayerModuleHandle = WindowsNative.LoadLibrary(PlayerFilePath!);
+#elif ANDROID
+        PlayerModuleHandle = AndroidNative.Dlopen(PlayerFilePath!, AndroidNative.RtldNow | AndroidNative.RtldGlobal);
 #else
         PlayerModuleHandle = LibcNative.Dlopen(PlayerFilePath!, LibcNative.RtldNow | LibcNative.RtldGlobal);
 #endif
@@ -93,7 +104,7 @@ internal static partial class PltHook
             WasError = true;
             return false;
         }
-        
+
         Core.Logger.Msg($"Using UnityPlayer: '{PlayerFilePath}'");
         return true;
     }
@@ -102,10 +113,15 @@ internal static partial class PltHook
     {
         if (WasError)
             return false;
-        
+
         if (!string.IsNullOrEmpty(PlayerFilePath))
             return true;
-        
+
+#if ANDROID // special handling for Android since the UnityPlayer library is embedded into the APK
+        PlayerFilePath = $"libunity.so";
+        return true;
+#else
+
         PlayerFilePath = Process.GetCurrentProcess().Modules.OfType<ProcessModule>()
             .FirstOrDefault(x => x.FileName.Contains(UnityPlayerLibName))?.FileName;
         if (!string.IsNullOrEmpty(PlayerFilePath))
@@ -113,7 +129,7 @@ internal static partial class PltHook
 
         string processModulePath = Process.GetCurrentProcess().MainModule!.FileName;
         string parentPlayerPath = Path.GetDirectoryName(processModulePath)!;
-        
+
 #if OSX
         string libName = $"{UnityPlayerLibName}.dylib";
         parentPlayerPath = Path.Combine(Path.GetDirectoryName(parentPlayerPath)!, "Frameworks");
@@ -126,7 +142,7 @@ internal static partial class PltHook
         PlayerFilePath = Path.Combine(parentPlayerPath, libName);
 #endif
 
-#if !WINDOWS
+#if !WINDOWS && !ANDROID
         if (!File.Exists(PlayerFilePath))
         {
             libName = $"lib{UnityPlayerLibName}.so";
@@ -138,7 +154,7 @@ internal static partial class PltHook
             PlayerFilePath = Path.Combine(parentPlayerPath, libName);
         }
 #endif
-        
+
         if (!File.Exists(PlayerFilePath))
         {
             Core.Logger.Error($"Unable to find {UnityPlayerLibName} library to apply plthook");
@@ -146,7 +162,8 @@ internal static partial class PltHook
             WasError = true;
             return false;
         }
-        
+
         return true;
+#endif
     }
 }

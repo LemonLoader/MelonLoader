@@ -1,19 +1,28 @@
 using System.Runtime.CompilerServices;
 
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.DetourConfig))]
+#if !ANDROID
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Detour))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Detour<>))]
+#endif
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.DetourContext))]
+#if !ANDROID
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.DetourModManager))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.HarmonyDetourBridge))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.HookConfig))]
+#endif
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Hook))]
+#if !ANDROID
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Hook<>))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Hook<,>))]
+#endif
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.IDetour))]
+#if !ANDROID
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.ISortableDetour))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.ILHookConfig))]
+#endif
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.ILHook))]
+#if !ANDROID
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.NativeDetourConfig))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.NativeDetour))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.DetourHelper))]
@@ -34,4 +43,5 @@ using System.Runtime.CompilerServices;
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Platforms.DetourRuntimeNETCore30Platform))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Platforms.DetourRuntimeNETCorePlatform))]
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.Platforms.DetourRuntimeNETPlatform))]
+#endif
 [assembly: TypeForwardedTo(typeof(MonoMod.RuntimeDetour.HookGen.HookEndpointManager))]

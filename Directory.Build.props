@@ -1,4 +1,6 @@
 <Project>
+	<Import Project="Directory.Build.local.props" Condition="Exists('Directory.Build.local.props')" />
+	
 	<!--
 		Project
 	-->
@@ -49,12 +51,16 @@
         <TomletVersion>6.2.0</TomletVersion>
         <PastelVersion>7.0.1</PastelVersion>
         <MonoModVersion>22.7.31.1</MonoModVersion>
+        <MonoModUtilsVersion>$(MonoModVersion)</MonoModUtilsVersion>
+        <MonoModRuntimeDetourVersion>$(MonoModVersion)</MonoModRuntimeDetourVersion>
         <MonoCecilVersion>0.11.6</MonoCecilVersion>
         <HarmonyXVersion>2.10.2</HarmonyXVersion>
         <AssetToolsVersion>3.0.4</AssetToolsVersion>
         <AssetRipperVersion>3.2.0</AssetRipperVersion>
         <AsmResolverVersion>6.0.1</AsmResolverVersion>
         <Il2CppInteropVersion>1.6.0-ci.1191</Il2CppInteropVersion>
+        <!-- Android only. Same commit as the nightly pinned in Cpp2IL.cs (e57e5d5) -->
+        <Cpp2ILVersion>2022.1.0-development.1772</Cpp2ILVersion>
 	</PropertyGroup>
 	
 	<!--
@@ -98,6 +104,19 @@
         <LibExt>.a</LibExt>
     </PropertyGroup>
 
+	<PropertyGroup Condition="'$(RuntimeIdentifier.StartsWith(`android-`))' == 'true'">
+		<RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+		<RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+		<PlatformTarget>arm64</PlatformTarget>
+		<DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
+		<!-- Android runs on .NET 10, where MonoMod 22 crashes the runtime -->
+		<MonoModUtilsVersion>25.0.14</MonoModUtilsVersion>
+		<MonoModRuntimeDetourVersion>25.3.6</MonoModRuntimeDetourVersion>
+		<HarmonyXVersion>2.16.1</HarmonyXVersion>
+		<LibPrefix>lib</LibPrefix>
+		<LibExt>.a</LibExt>
+	</PropertyGroup>
+	
     <PropertyGroup Condition="'$(RuntimeIdentifier.StartsWith(`osx-`))' == 'true'">
         <!-- TODO: split x64 and arm64 -->
         <DefineConstants>$(DefineConstants);OSX</DefineConstants>

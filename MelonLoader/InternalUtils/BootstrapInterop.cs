@@ -12,6 +12,8 @@ internal static unsafe class BootstrapInterop
 {
     internal static BootstrapLibrary Library { get; private set; }
 
+    internal static nint Handle { get; private set; }
+
     internal static void SetDefaultConsoleTitleWithGameName(string gameName, string gameVersion = null)
     {
         if (LoaderConfig.Current.Console.DontSetTitle)
@@ -55,9 +57,10 @@ internal static unsafe class BootstrapInterop
 #if NET6_0_OR_GREATER
         // SanityCheckDetour is able to wrap and fix the bad method in a delegate where possible, so we pass the detour by ref.
         // Herp: Wine/Proton are missing the PssCaptureSnapshot export from kernel32.dll so we skip CoreClrDelegateFixer.SanityCheckDetour under that runtime
-        // ClrMD can't snapshot a process on macOS (CreateSnapshotAndAttach throws PlatformNotSupportedException), so it is skipped there as well
+        // ClrMD can't snapshot a process on macOS or Android (CreateSnapshotAndAttach throws PlatformNotSupportedException), so it is skipped there as well
         if (!MelonUtils.IsUnderWineOrSteamProton()
             && !MelonUtils.IsMac
+            && !MelonUtils.IsAndroid
             && !CoreClrDelegateFixer.SanityCheckDetour(ref detour))
             return;
 #endif
@@ -94,6 +97,7 @@ internal static unsafe class BootstrapInterop
     {
         try
         {
+            Handle = bootstrapHandle;
             Library = new NativeLibrary<BootstrapLibrary>(bootstrapHandle).Instance;
         }
         catch (Exception ex)

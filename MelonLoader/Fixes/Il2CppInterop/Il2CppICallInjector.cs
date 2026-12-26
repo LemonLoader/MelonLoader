@@ -1,6 +1,9 @@
 ﻿#if NET6_0_OR_GREATER
 
 using MelonLoader.NativeUtils;
+#if ANDROID
+using MonoMod.Core.Platforms;
+#endif
 using MonoMod.RuntimeDetour;
 using MonoMod.Utils;
 using System;
@@ -279,8 +282,14 @@ namespace MelonLoader.Fixes.Il2CppInterop
                 return (null, null, null, IntPtr.Zero);
            
             // Return the New Method
+#if ANDROID
+            MethodInfo newMethod = trampoline.Generate();
+            PlatformTriple.Current.Compile(newMethod);
+            return (patcher, trampoline, newMethod, PlatformTriple.Current.GetNativeMethodBody(newMethod));
+#else
             MethodInfo newMethod = trampoline.Generate().Pin();
             return (patcher, trampoline, newMethod, newMethod.GetNativeStart());
+#endif
         }
         
         private static string GetMethodSignature(MethodBase method)

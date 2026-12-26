@@ -19,6 +19,10 @@ namespace MelonLoader.InternalUtils
                 return true;
 
             MelonLogger.MsgDirect("Loading Il2CppAssemblyGenerator...");
+#if ANDROID
+            // Cpp2IL's libraries sit next to the module
+            Resolver.MelonAssemblyResolver.AddSearchDirectory(MelonEnvironment.Il2CppAssemblyGeneratorDirectory);
+#endif
             var module = MelonModule.Load(moduleInfo);
             if (module == null)
             {

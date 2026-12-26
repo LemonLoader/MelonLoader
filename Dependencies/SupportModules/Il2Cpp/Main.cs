@@ -54,10 +54,10 @@ namespace MelonLoader.Support
             }
 
             UnityMappers.RegisterMappers();
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) || MelonUtils.IsAndroid)
             {
                 System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Il2CppInteropRuntime).Assembly,
-                    MacOsIl2CppInteropLibraryResolver);
+                    Il2CppInteropLibraryResolver);
             }
 
             Il2CppInteropRuntime runtime = Il2CppInteropRuntime.Create(new()
@@ -74,8 +74,10 @@ namespace MelonLoader.Support
             Interface.SetInteropSupportInterface(Interop);
             runtime.Start();
 
+#if !ANDROID
             if (!LoaderConfig.Current.UnityEngine.DisableConsoleLogCleaner)
                 ConsoleCleaner();
+#endif
 
             MonoEnumeratorWrapper.Register();
 
@@ -120,7 +122,7 @@ namespace MelonLoader.Support
             sceneUnloaded = scenemanager.GetMethod("Internal_SceneUnloaded", BindingFlags.Public | BindingFlags.Static);
         }
 
-        private static IntPtr MacOsIl2CppInteropLibraryResolver(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
+        private static IntPtr Il2CppInteropLibraryResolver(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
         {
             if (libraryName == "GameAssembly")
             {

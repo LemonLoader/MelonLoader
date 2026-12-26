@@ -17,4 +17,15 @@
         <PackageReference Include="Il2CppInterop.Runtime" Version="$(Il2CppInteropVersion)" ExcludeAssets="Runtime" />
         <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" ExcludeAssets="Runtime" />
     </ItemGroup>
+    <!-- Android runs Cpp2IL in-process instead of downloading its executable -->
+    <PropertyGroup Condition="'$(RuntimeIdentifier.StartsWith(`android-`))' == 'true'">
+        <RestoreAdditionalProjectSources>https://nuget.samboy.dev/v3/index.json</RestoreAdditionalProjectSources>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(RuntimeIdentifier.StartsWith(`android-`))' == 'true'">
+        <PackageReference Include="Samboy063.Cpp2IL.Core" Version="$(Cpp2ILVersion)" />
+        <PackageReference Include="AsmResolver.DotNet" Version="$(AsmResolverVersion)" ExcludeAssets="Runtime" />
+        <PackageReference Include="AsmResolver" Version="$(AsmResolverVersion)" ExcludeAssets="Runtime" />
+        <PackageReference Include="AsmResolver.PE" Version="$(AsmResolverVersion)" ExcludeAssets="Runtime" />
+        <PackageReference Include="AsmResolver.PE.File" Version="$(AsmResolverVersion)" ExcludeAssets="Runtime" />
+    </ItemGroup>
 </Project>

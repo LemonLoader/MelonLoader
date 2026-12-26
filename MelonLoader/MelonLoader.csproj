@@ -32,9 +32,9 @@
         <PackageReference Include="AssetsTools.NET" Version="$(AssetToolsVersion)" />
         <PackageReference Include="HarmonyX" Version="$(HarmonyXVersion)" />
         <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" />
-        <PackageReference Include="MonoMod" Version="$(MonoModVersion)" />
-        <PackageReference Include="MonoMod.RuntimeDetour" Version="$(MonoModVersion)" />
-        <PackageReference Include="MonoMod.Utils" Version="$(MonoModVersion)" />
+        <PackageReference Include="MonoMod" Version="$(MonoModVersion)" Condition="'$(RuntimeIdentifier.StartsWith(`android-`))' != 'true'" />
+        <PackageReference Include="MonoMod.RuntimeDetour" Version="$(MonoModRuntimeDetourVersion)" />
+        <PackageReference Include="MonoMod.Utils" Version="$(MonoModUtilsVersion)" />
         <PackageReference Include="Samboy063.Tomlet" Version="$(TomletVersion)" />
         <PackageReference Include="AsmResolver.DotNet" Version="$(AsmResolverVersion)" />
 		
@@ -62,6 +62,12 @@
         <PackageReference Include="Il2CppInterop.Generator" Version="$(Il2CppInteropVersion)" />
         <PackageReference Include="Il2CppInterop.HarmonySupport" Version="$(Il2CppInteropVersion)" />
     </ItemGroup>
+    <!-- MonoMod.Core ships its own copy of Iced with the same public types -->
+    <Target Name="HideMonoModIced" AfterTargets="ResolvePackageAssets" Condition="'$(RuntimeIdentifier.StartsWith(`android-`))' == 'true'">
+        <ItemGroup>
+            <ResolvedCompileFileDefinitions Remove="@(ResolvedCompileFileDefinitions)" Condition="'%(Filename)' == 'MonoMod.Iced'" />
+        </ItemGroup>
+    </Target>
     <ItemGroup>
         <EmbeddedResource Include="Resources\classdata.tpk" />
     </ItemGroup>

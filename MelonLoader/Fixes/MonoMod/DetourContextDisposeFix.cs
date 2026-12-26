@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if !ANDROID // these APIs are gone in the MonoMod version Android uses
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -60,3 +61,4 @@ namespace MelonLoader.Fixes.MonoMod
         }
     }
 }
+#endif

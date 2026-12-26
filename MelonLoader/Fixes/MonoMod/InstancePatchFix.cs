@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if !ANDROID // these APIs are gone in the MonoMod version Android uses
+using System;
 using System.Reflection;
 using MonoMod.RuntimeDetour;
 
@@ -20,3 +21,4 @@ namespace MelonLoader.Fixes.MonoMod
         }
     }
 }
+#endif

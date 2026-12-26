@@ -48,6 +48,9 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
                 RemoteAPI.Contact();
 
+#if ANDROID
+            cpp2il = new Cpp2IL_Android();
+#else
             Cpp2IL cpp2IL_netcore = new Cpp2IL();
             if (MelonUtils.IsWindows
                 && (cpp2IL_netcore.VersionSem < Cpp2IL.NetCoreMinVersion))
@@ -55,6 +58,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             else
                 cpp2il = cpp2IL_netcore;
             cpp2il_scrs = new Cpp2IL_StrippedCodeRegSupport(cpp2il);
+#endif
 
             il2cppinterop = new Packages.Il2CppInterop();
             unitydependencies = new UnityDependencies();
@@ -68,7 +72,9 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             Logger.Msg($"Using Deobfuscation Regex = {(string.IsNullOrEmpty(deobfuscationRegex.Regex) ? "null" : deobfuscationRegex.Regex)}");
 
             if (!cpp2il.Setup()
+#if !ANDROID
                 || !cpp2il_scrs.Setup()
+#endif
                 || !il2cppinterop.Setup()
                 || !unitydependencies.Setup()
                 || !deobfuscationMap.Setup())

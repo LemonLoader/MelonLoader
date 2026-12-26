@@ -1,12 +1,17 @@
-﻿using System.Diagnostics;
-using MelonLoader.Bootstrap.Logging;
+﻿using MelonLoader.Bootstrap.Logging;
 using MelonLoader.Bootstrap.RuntimeHandlers.Mono;
 using MelonLoader.Bootstrap.Utils;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using MelonLoader.Logging;
+#if ANDROID
+using MelonLoader.Bootstrap.Proxy.Android;
+using MelonLoader.Java;
+using MelonLoader.Utils;
+#endif
 
 namespace MelonLoader.Bootstrap;
 
@@ -65,6 +70,23 @@ internal static class Exports
 
 #if OSX
         DataDir = Path.Combine(Path.GetDirectoryName(ProcessDirectory)!, "Resources", "Data");
+#elif ANDROID
+        DataDir = AndroidBootstrap.GetDataDir();
+        if (!AndroidBootstrap.EnsurePerms())
+            throw new Exception("Permissions not granted! MelonLoader cannot continue without proper permissions.");
+
+        APKAssetManager.Initialize();
+        AndroidLog("JNI initialized!");
+
+        AndroidBootstrap.CopyMelonLoaderData(AndroidBootstrap.GetApkModificationDate());
+        AndroidLog("MelonLoader data copied to external storage!");
+
+        // System.load registers the library for Java native-method lookup (the trust manager calls back into it) and runs its JNI_OnLoad
+        string cryptoLib = Path.Combine(AndroidBootstrap.DotnetDir!, "native", "libSystem.Security.Cryptography.Native.Android.so");
+        using JClass systemClass = JNI.FindClass("java/lang/System");
+        using JString cryptoPath = JNI.NewString(cryptoLib);
+        JNI.CallStaticVoidMethod(systemClass, JNI.GetStaticMethodID(systemClass, "load", "(Ljava/lang/String;)V"), new JValue(cryptoPath));
+        JNI.CheckExceptionAndThrow();
 #else
         DataDir = Path.Combine(ProcessDirectory, "Data");
         if (!Directory.Exists(DataDir))
@@ -204,6 +226,94 @@ internal static class Exports
         Core.Init();
         return _originalMain(argc, argv, envp);
     }
+#elif ANDROID
+    public static void AndroidLog(string text) => AndroidNative.LogWrite(AndroidNative.LogInfo, "MelonLoader", text);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    [RequiresDynamicCode("Calls MelonLoader.Bootstrap.Proxy.Android.AndroidBootstrap.LoadBootstrap()")]
+    private static unsafe byte AndroidLoad(void* env, void* jobject, void* str)
+    {
+        AndroidLoadUnity();
+
+        // NativeAOT logs everything to stdout/err, this allows us to see these logs in logcat with our logs
+        StdRedirect.RedirectStdOut();
+        StdRedirect.RedirectStdErr();
+
+        IntPtr module = NativeLibrary.Load("libmain.so");
+
+        if (!Initialize(module))
+            return 0;
+
+        Core.Init();
+
+        return 1;
+    }
+
+    private static void AndroidLoadUnity() => AndroidCallJniOnLoad("libunity.so");
+
+    // dlopen skips JNI_OnLoad, which only System.loadLibrary runs. Call it from a Java-entered
+    // thread so FindClass uses the app's class loader.
+    internal static unsafe bool AndroidCallJniOnLoad(string library)
+    {
+        if (!NativeLibrary.TryLoad(library, out var handle))
+        {
+            AndroidLog($"Failed to load {library}");
+            return false;
+        }
+
+        if (!NativeFunc.GetExport<JNI_OnLoadFunc>(handle, "JNI_OnLoad", out var jniOnLoad))
+        {
+            AndroidLog($"Can't find JNI_OnLoad in {library}");
+            return false;
+        }
+
+        jniOnLoad((IntPtr)JNI.VM, IntPtr.Zero);
+        return true;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate nint JNI_OnLoadFunc(IntPtr vm, IntPtr reserved);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe byte AndroidUnload(void* vm, void* reserved)
+    {
+        AndroidLog("Unload called");
+        return 1;
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "JNI_OnLoad")]
+    public static unsafe JNI.Version JNI_OnLoad(IntPtr vm, void* reserved)
+    {
+        JNI.Initialize(vm);
+
+        // the crypto shim linked into this library keeps its own JavaVM; System.Security.Cryptography crashes without it
+        AndroidNative.CryptoInitLibraryOnLoad(vm, IntPtr.Zero);
+        JClass nativeLoader = JNI.FindClass("com/unity3d/player/NativeLoader");
+        if (!nativeLoader.Valid())
+        {
+            AndroidLog("Cannot find NativeLoader class");
+            return JNI.Version.V1_6;
+        }
+
+        var methods = (JNINativeMethod*)NativeMemory.Alloc((nuint)(sizeof(JNINativeMethod) * 2));
+
+        methods[0] = new JNINativeMethod { Name = Utf8StringMarshaller.ConvertToUnmanaged("load"), Signature = Utf8StringMarshaller.ConvertToUnmanaged("(Ljava/lang/String;)Z"), FnPtr = (delegate* unmanaged[Cdecl]<void*, void*, void*, byte>)&AndroidLoad };
+        methods[1] = new JNINativeMethod { Name = Utf8StringMarshaller.ConvertToUnmanaged("unload"), Signature = Utf8StringMarshaller.ConvertToUnmanaged("()Z"), FnPtr = (delegate* unmanaged[Cdecl]<void*, void*, byte>)&AndroidUnload };
+
+        var registerNatives = JNI.Env->Functions->RegisterNatives(JNI.Env, nativeLoader.Handle, (IntPtr)methods, 2);
+        if (registerNatives != 0)
+        {
+            AndroidLog("Failed to register native methods");
+        }
+        return JNI.Version.V1_6;
+    }
+
+    private unsafe struct JNINativeMethod
+    {
+        public byte* Name;
+        public byte* Signature;
+        public void* FnPtr;
+    }
 #endif
 
     // Herp: This is dirty Managed->Native->Managed pointer manipulation but trying to return a pointer causes crashes
@@ -295,4 +405,12 @@ internal static class Exports
     {
         Marshal.StructureToPtr(LoaderConfig.Current, *pConfig, false);
     }
+
+#if ANDROID
+    [UnmanagedCallersOnly(EntryPoint = "AndroidGetJavaVM")]
+    public static unsafe IntPtr AndroidGetJavaVM()
+    {
+        return (IntPtr)JNI.VM;
+    }
+#endif
 }

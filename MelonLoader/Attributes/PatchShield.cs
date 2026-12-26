@@ -50,9 +50,11 @@ namespace MelonLoader
 			}
 			catch (Exception ex) { LogException(ex); }
 
+#if !ANDROID
 			Hook.OnDetour += (detour, originalMethod, patchMethod, delegateTarget) => MethodCheck(originalMethod);
 			ILHook.OnDetour += (detour, originalMethod, ilmanipulator) => MethodCheck(originalMethod);
 			Detour.OnDetour += (detour, originalMethod, patchMethod) => MethodCheck(originalMethod);
+#endif
 		}
 
 		private static bool PatchMethod_PatchFunctions_ReversePatch(MethodBase __1) => MethodCheck(__1);

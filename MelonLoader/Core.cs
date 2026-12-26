@@ -10,7 +10,9 @@ using MelonLoader.Utils;
 using MelonLoader.InternalUtils;
 using MelonLoader.Melons;
 using MonoMod.RuntimeDetour;
+#if !ANDROID
 using MonoMod.RuntimeDetour.Platforms;
+#endif
 
 [assembly: MelonLoader.PatchShield]
 
@@ -27,6 +29,11 @@ namespace MelonLoader
 
         internal static int Initialize()
         {
+#if ANDROID
+            Java.JNI.Initialize(BootstrapInterop.Library.AndroidGetJavaVM());
+            APKAssetManager.Initialize();
+#endif
+
             // The config should be set before running anything else due to static constructors depending on it
             // Don't ask me how this works, because I don't know either. -slxdy
             var config = new LoaderConfig();
@@ -61,7 +68,7 @@ namespace MelonLoader
 #if OSX && ARM64
             DetourHelper.Native = new Fixes.MonoMod.MacOSArm64NativeDetourPlatform(
                 new DetourNativeARMPlatform());
-#elif !WINDOWS && !NET6_0_OR_GREATER
+#elif !WINDOWS && !ANDROID && !NET6_0_OR_GREATER
             DetourHelper.Native = new DetourNativeMonoPosixPlatform(new DetourNativeX86Platform());
 #endif
 
@@ -125,7 +132,9 @@ namespace MelonLoader
 
 #endif
 
+#if !ANDROID
             Fixes.MonoMod.DetourContextDisposeFix.Install();
+#endif
 
 #if NET6_0_OR_GREATER
             // if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -139,7 +148,9 @@ namespace MelonLoader
             if (LoaderConfig.Current.Loader.ForcedInvariantCulture)
                 Fixes.ForcedCultureInfo.Install();
 
+#if !ANDROID
             Fixes.MonoMod.InstancePatchFix.Install();
+#endif
 
 #if WINDOWS
             Fixes.ProcessFix.Install();
@@ -250,7 +261,12 @@ namespace MelonLoader
             MelonLogger.MsgDirect("------------------------------");
             var typeString = MelonUtils.IsGameIl2Cpp() ? "Il2cpp" : MelonUtils.IsOldMono() ? "Mono" : "MonoBleedingEdge";
             MelonLogger.MsgDirect($"Game Type: {typeString}");
-            var archString = MelonUtils.IsGame32Bit() ? "x86" : "x64";
+            var archString =
+#if !ANDROID
+                MelonUtils.IsGame32Bit() ? "x86" : "x64";
+#else
+                MelonUtils.IsGame32Bit() ? "arm32" : "arm64";
+#endif
             MelonLogger.MsgDirect($"Game Arch: {archString}");
             MelonLogger.MsgDirect("------------------------------");
             MelonLogger.MsgDirect("Command-Line: ");
