@@ -7,7 +7,7 @@ internal static class Extensions
 {
     public static void DownloadFile(this HttpClient client, string url, string dest)
     {
-        using var dlStream = client.GetStreamAsync(url).Result;
+        using var dlStream = client.GetStreamAsync(url).GetAwaiter().GetResult();
         using var fileStream = File.Open(dest, FileMode.Create, FileAccess.Write);
         dlStream.CopyTo(fileStream);
     }  
