@@ -8,7 +8,7 @@ public class JArray<T> : JObject, IEnumerable<T>
 {
     public JArray() : base() { }
 
-    public JArray(int size) => JNI.NewArray<T>(size);
+    public JArray(int size) : base(JNI.NewArray<T>(size)) { }
 
     public int Length => JNI.GetArrayLength(this);
 

@@ -33,7 +33,9 @@ public class JObject : IDisposable
         switch (this.ReferenceType)
         {
             case JNI.ReferenceType.Local:
-                JNI.DeleteLocalRef(this);
+                // local refs belong to their thread; deleting one from the finalizer thread aborts the app
+                if (disposing)
+                    JNI.DeleteLocalRef(this);
                 break;
 
             case JNI.ReferenceType.Global:

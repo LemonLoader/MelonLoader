@@ -334,7 +334,7 @@ public unsafe static partial class JNI
         {
             IntPtr argsPtr = Marshal.UnsafeAddrOfPinnedArrayElement(args, 0);
             IntPtr res = Env->Functions->NewObjectA(Env, cls.Handle, methodID, argsPtr);
-            JObject local = new() { Handle = res, ReferenceType = JNI.ReferenceType.Local };
+            using JObject local = new() { Handle = res, ReferenceType = JNI.ReferenceType.Local };
             return NewGlobalRef<T>(local);
         }
     }
@@ -895,6 +895,17 @@ public unsafe static partial class JNI
         unsafe
         {
             Env->Functions->SetObjectArrayElement(Env, array.Handle, index, value.Handle);
+        }
+    }
+
+    public static JObjectArray<T> NewObjectArray<T>(int length, JClass elementClass) where T : JObject, new()
+    {
+        unsafe
+        {
+            IntPtr res = Env->Functions->NewObjectArray(Env, length, elementClass.Handle, IntPtr.Zero);
+
+            using JObject local = new() { Handle = res, ReferenceType = JNI.ReferenceType.Local };
+            return NewGlobalRef<JObjectArray<T>>(local);
         }
     }
 

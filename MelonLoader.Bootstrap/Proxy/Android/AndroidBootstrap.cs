@@ -92,9 +92,9 @@ public static class AndroidBootstrap
             return false;
         }
 
-        if (!EnsurePermsWithUnity(currentActivityObj))
+        if (!EnsureStoragePermission())
         {
-            Exports.AndroidLog("Failed to ensure permissions with Unity.");
+            Exports.AndroidLog("Failed to get storage permission.");
             return false;
         }
         
@@ -165,47 +165,83 @@ public static class AndroidBootstrap
         return false;
     }
 
-    private static bool EnsurePermsWithUnity(JObject currentActivityObj) {
-        if (ApiLevel >= 30)
-            return true; // Not necessary on Android 11+ as you need MANAGE_ALL_FILES_ACCESS_PERMISSION instead.
+    private static bool EnsureStoragePermission()
+    {
+        if (ApiLevel is < 23 or >= 30)
+            return true; // Granted at install below Android 6; Android 11+ uses MANAGE_EXTERNAL_STORAGE instead
 
-        string[] permissions = new string[]
-        {
+        const int MAX_WAIT = 30000; // in milliseconds
+        const int REQUEST_CODE = 0x4D4C;
+
+        string[] permissions =
+        [
             "android.permission.WRITE_EXTERNAL_STORAGE",
-            "android.permission.READ_EXTERNAL_STORAGE",
-            "android.permission.MANAGE_EXTERNAL_STORAGE"
-        };
-        
-        JClass unityPermissions = JNI.FindClass("com/unity3d/player/UnityPermissions");
-        JClass unityWaitPermissionsClass = JNI.FindClass("com/unity3d/player/UnityPermissions$ModalWaitForPermissionResponse");
+            "android.permission.READ_EXTERNAL_STORAGE"
+        ];
 
-        using JObject waitPermission = JNI.NewObject<JObject>(unityWaitPermissionsClass, JNI.GetMethodID(unityWaitPermissionsClass, "<init>", "()V"));
+        JClass unityPlayer = JNI.FindClass("com/unity3d/player/UnityPlayer");
+        using JObject activity = JNI.GetStaticObjectField<JObject>(unityPlayer, JNI.GetStaticFieldID(unityPlayer, "currentActivity", "Landroid/app/Activity;"));
+        JClass activityClass = JNI.FindClass("android/app/Activity");
+        JMethodID checkSelfPermission = JNI.GetMethodID(activityClass, "checkSelfPermission", "(Ljava/lang/String;)I");
 
-        using JArray<JString> permissionArray = new JArray<JString>(permissions.Length);
-        for (int i = 0; i < permissions.Length; i++)
+        if (!HasPermissions())
         {
-            permissionArray[i] = JNI.NewString(permissions[i]);
+            using JObjectArray<JString> permissionArray = JNI.NewObjectArray<JString>(permissions.Length, JNI.FindClass("java/lang/String"));
+            for (int i = 0; i < permissions.Length; i++)
+            {
+                using JString permission = JNI.NewString(permissions[i]);
+                permissionArray[i] = permission;
+            }
+
+            JMethodID requestPermissions = JNI.GetMethodID(activityClass, "requestPermissions", "([Ljava/lang/String;I)V");
+            JNI.CallVoidMethod(activity, requestPermissions, new JValue(permissionArray), new JValue(REQUEST_CODE));
+            JNI.CheckExceptionAndThrow();
         }
 
-        JMethodID requestUserPermissionsId = JNI.GetStaticMethodID(unityPermissions, "requestUserPermissions", "(Landroid/app/Activity;[Ljava/lang/String;Lcom/unity3d/player/IPermissionRequestCallbacks;)V");
-        JNI.CallStaticVoidMethod(unityPermissions, requestUserPermissionsId, new JValue(currentActivityObj), new JValue(permissionArray), new JValue(waitPermission));
-
-        if (JNI.ExceptionCheck())
+        // The result callback needs the main thread, which we're blocking, so poll instead.
+        // Storage can also take a moment to become writable after the grant.
+        for (int waited = 0; waited < MAX_WAIT; waited += 250)
         {
-            Exports.AndroidLog("Failed to request permissions.");
+            if (HasPermissions() && CanWriteDataDir())
+                return true;
+
+            System.Threading.Thread.Sleep(250);
+        }
+
+        Exports.AndroidLog(HasPermissions()
+            ? $"Storage permission is granted, but {Exports.DataDir} is not writable."
+            : "Storage permission was not granted in time.");
+        return false;
+
+        bool HasPermissions()
+        {
+            foreach (string name in permissions)
+            {
+                using JString permission = JNI.NewString(name);
+                int result = JNI.CallMethod<int>(activity, checkSelfPermission, new JValue(permission));
+                JNI.CheckExceptionAndThrow();
+                if (result != 0) // PERMISSION_GRANTED
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static bool CanWriteDataDir()
+    {
+        try
+        {
+            Directory.CreateDirectory(Exports.DataDir);
+            string probe = Path.Combine(Exports.DataDir, ".write_test");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
             return false;
         }
-
-        JMethodID waitForResponseId = JNI.GetMethodID(JNI.GetObjectClass(waitPermission), "waitForResponse", "()Z");
-        JNI.CallVoidMethod(waitPermission, waitForResponseId);
-
-        if (JNI.ExceptionCheck())
-        {
-            Exports.AndroidLog("Failed to wait for permission response.");
-            return false;
-        }
-
-        return true;
     }
     
     public static DateTimeOffset GetApkModificationDate()
