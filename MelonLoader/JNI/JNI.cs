@@ -121,17 +121,70 @@ public unsafe static partial class JNI
             }
             else
             {
-                IntPtr nameAnsi = Marshal.StringToHGlobalAnsi(name);
-                IntPtr res = Env->Functions->FindClass(Env, nameAnsi);
+                JClass global = FindClassOnThread(name);
+                if (!global.Valid())
+                    global = FindAppClass(name);
 
-                Marshal.FreeHGlobal(nameAnsi);
-
-                using JClass local = new() { Handle = res, ReferenceType = JNI.ReferenceType.Local };
-                JClass global = NewGlobalRef<JClass>(local);
-                ClassCache.Add(name, global);
+                if (global.Valid())
+                    ClassCache[name] = global;
                 return global;
             }
         }
+    }
+
+    // On threads that weren't started by Java, this can only find framework classes
+    private static JClass FindClassOnThread(string name)
+    {
+        IntPtr nameAnsi = Marshal.StringToHGlobalAnsi(name);
+        IntPtr res = Env->Functions->FindClass(Env, nameAnsi);
+        Marshal.FreeHGlobal(nameAnsi);
+
+        if (res == IntPtr.Zero)
+            ExceptionClear();
+
+        using JClass local = new() { Handle = res, ReferenceType = JNI.ReferenceType.Local };
+        return NewGlobalRef<JClass>(local);
+    }
+
+    private static JClass FindAppClass(string name)
+    {
+        JObject loader = GetAppClassLoader();
+        if (loader == null)
+            return new JClass();
+
+        JClass classClass = FindClassOnThread("java/lang/Class");
+        using JString javaName = NewString(name.Replace('/', '.'));
+        JClass found = CallStaticObjectMethod<JClass>(classClass,
+            GetStaticMethodID(classClass, "forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;"),
+            new JValue(javaName), new JValue(false), new JValue(loader));
+
+        ExceptionClear();
+        return found;
+    }
+
+    private static JObject _appClassLoader;
+
+    private static JObject GetAppClassLoader()
+    {
+        if (_appClassLoader != null)
+            return _appClassLoader;
+
+        JClass activityThread = FindClassOnThread("android/app/ActivityThread");
+        using JObject application = CallStaticObjectMethod<JObject>(activityThread,
+            GetStaticMethodID(activityThread, "currentApplication", "()Landroid/app/Application;"));
+
+        // null until Android has created the application
+        if (!application.Valid())
+        {
+            ExceptionClear();
+            return null;
+        }
+
+        JClass context = FindClassOnThread("android/content/Context");
+        JObject loader = CallObjectMethod<JObject>(application, GetMethodID(context, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+        ExceptionClear();
+
+        return _appClassLoader = loader.Valid() ? loader : null;
     }
 
     public static JMethodID FromReflectedMethod(JObject method)
@@ -249,6 +302,10 @@ public unsafe static partial class JNI
     {
         unsafe
         {
+            // A failed call leaves an exception pending, and calling NewGlobalRef then would abort the app
+            if (!lobj.Valid())
+                return new T();
+
             IntPtr res = Env->Functions->NewGlobalRef(Env, lobj.Handle);
             return new T() { Handle = res, ReferenceType = JNI.ReferenceType.Global };
         }

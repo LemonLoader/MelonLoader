@@ -100,10 +100,10 @@ public static class APKAssetManager
         using JString pathString = JNI.NewString(path);
         JClass assetManagerClass = JNI.GetObjectClass(assetManager);
         JObject asset = JNI.CallObjectMethod<JObject>(assetManager, JNI.GetMethodID(assetManagerClass, "open", "(Ljava/lang/String;)Ljava/io/InputStream;"), new JValue(pathString));
+        HandleException();
+
         if (asset == null || !asset.Valid())
             return null;
-
-        HandleException();
 
         return new APKAssetStream(asset);
     }
