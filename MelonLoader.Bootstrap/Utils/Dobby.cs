@@ -14,11 +14,19 @@ public static unsafe partial class Dobby
     private static partial int Destroy(nint target);
 
 #if ANDROID
-    // Called DobbyCodePatch in newer Dobby builds; the x86 Dobby builds lack the near-branch toggles
-    [LibraryImport("*", EntryPoint = "CodePatch")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int DobbyCodePatch(nint address, byte* buffer, uint size);
+    private const int ProtRead = 1;
+    private const int ProtWrite = 2;
+    private const int ProtExec = 4;
 
+    [LibraryImport("*", EntryPoint = "mprotect")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int MProtect(nint address, nuint length, int protection);
+
+    [LibraryImport("*", EntryPoint = "ClearCache")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial void ClearCache(nint start, nint end);
+
+    // The x86 Dobby builds lack the near-branch toggles
     [LibraryImport("*", EntryPoint = "dobby_enable_near_branch_trampoline")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void EnableNearBranch();
@@ -48,13 +56,26 @@ public static unsafe partial class Dobby
     }
 
 #if ANDROID
+    // Dobby links to this instead of its own CodePatch, which crashes when a patch crosses into the next page
+    [UnmanagedCallersOnly(EntryPoint = "CodePatch", CallConvs = [typeof(CallConvCdecl)])]
+    private static int CodePatchExport(nint address, byte* buffer, uint size)
+    {
+        CodePatch(address, buffer, size);
+        return 0;
+    }
+
     public static void CodePatch(nint address, byte* buffer, uint size)
     {
-        var result = DobbyCodePatch(address, buffer, size);
-        if (result != 0)
-        {
-            throw new AccessViolationException($"Could not patch code at address {address:X}");
-        }
+        nint end = address + (nint)size;
+        nint firstPage = address & -(nint)Environment.SystemPageSize;
+        nuint length = (nuint)(end - firstPage);
+
+        if (MProtect(firstPage, length, ProtRead | ProtWrite | ProtExec) != 0)
+            Core.Logger.Error($"Could not make the code at {address:X} writable");
+
+        Buffer.MemoryCopy(buffer, (void*)address, size, size);
+        MProtect(firstPage, length, ProtRead | ProtExec);
+        ClearCache(address, end);
     }
 #endif
 }

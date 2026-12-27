@@ -60,7 +60,7 @@ internal sealed unsafe class DobbyBackend
             throw new InvalidOperationException($"Dobby couldn't remove the hook at 0x{target:X}");
     }
 
-    // Makes the page writable, copies, restores RX and flushes the instruction cache. Must not cross a page.
+    // Makes the page writable, copies, restores RX and flushes the instruction cache.
     public void CodePatch(nint address, ReadOnlySpan<byte> bytes)
     {
         fixed (byte* p = bytes)
