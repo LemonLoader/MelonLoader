@@ -169,6 +169,9 @@ namespace MelonLoader
 #endif
             Fixes.Il2CppInterop.Il2CppInteropGetFieldDefaultValueFix.Install();
             Fixes.Il2CppInterop.Il2CppICallInjector.Install();
+#if ANDROID
+            Fixes.Il2CppInterop.ScriptingMethodInvokeGuard.Install();
+#endif
 
 #endif
 
