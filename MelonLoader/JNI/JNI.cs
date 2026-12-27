@@ -16,6 +16,10 @@ using System.Runtime.InteropServices;
 /// </summary>
 public unsafe static partial class JNI
 {
+    /// <summary>
+    /// The process-wide JavaVM*, for native libraries that need it. Don't destroy it.
+    /// </summary>
+    public static IntPtr JavaVMPtr => (IntPtr)VM;
     internal static JavaVM* VM;
 
     [ThreadStatic]
