@@ -123,6 +123,9 @@ internal static class MelonLogger
 #if WINDOWS
             WindowsPlayerLogsMirroring.SetupPlayerLogMirroring();
 #endif
+#if ANDROID
+            AndroidPlayerLogs.Start();
+#endif
         }
     }
 

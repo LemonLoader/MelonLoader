@@ -175,8 +175,11 @@ public class LoaderConfig
         public bool DebugMode { get; internal set; }
 
         [TomlProperty("capture_player_logs")]
-        [TomlPrecedingComment("Capture all Unity player logs into MelonLoader's logs even if the game disabled them. NOTE: Depending on the game or Unity version, these logs can be overly verbose. Equivalent to the '--melonloader.captureplayerlogs' launch option")]
+        [TomlPrecedingComment("Capture all Unity player logs into MelonLoader's logs even if the game disabled them. NOTE: Depending on the game or Unity version, these logs can be overly verbose. On Android, this saves the game's logcat and crash dumps to Logcat.log instead (Default: true on Android). Equivalent to the '--melonloader.captureplayerlogs' launch option")]
         public bool CapturePlayerLogs { get; internal set; }
+#if ANDROID
+            = true;
+#endif
 
         [TomlProperty("harmony_log_level")]
         [TomlPrecedingComment("The maximum Harmony log verbosity to capture into MelonLoader's logs. Possible values in verbosity order are: \"None\", \"Error\", \"Warn\", \"Info\", \"Debug\", or \"IL\". Equivalent to the '--melonloader.harmonyloglevel' launch option")]
