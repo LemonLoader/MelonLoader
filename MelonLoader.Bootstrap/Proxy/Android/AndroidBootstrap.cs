@@ -13,45 +13,52 @@ public static class AndroidBootstrap
     public static string? DotnetDir { get; private set; }
     public static int ApiLevel { get; private set; } = 0;
 
-    public static void CopyMelonLoaderData(DateTimeOffset date)
-    {
-        CopyAssetFolder("MelonLoader", Exports.DataDir, Exports.DataDir, date);
-        CopyAssetFolder("dotnet", $"/data/data/{PackageName}/", $"/data/data/{PackageName}/", date);
+    private const string CopyMarker = ".copy_complete";
+    private static bool dataPrepared;
 
-        DotnetDir = Path.Combine($"/data/data/{PackageName}/dotnet");
+    /// <summary>Removes data from before the APK was last patched. Runs before logging starts, because the logs are in there too.</summary>
+    public static void RemoveOldData(DateTimeOffset patchDate)
+    {
+        DotnetDir = $"/data/data/{PackageName}/dotnet";
+
+        foreach (string folder in new[] { Path.Combine(Exports.DataDir, "MelonLoader"), DotnetDir })
+        {
+            string marker = Path.Combine(folder, CopyMarker);
+            if (Directory.Exists(folder) && !(File.Exists(marker) && File.GetLastWriteTimeUtc(marker) > patchDate))
+                Directory.Delete(folder, true);
+        }
     }
 
-    private static void CopyAssetFolder(string assetName, string copyBase, string targetBase, DateTimeOffset cutoffDate)
+    /// <summary>Copies the data that's missing out of the APK and loads the library .NET's crypto needs.</summary>
+    public static void PrepareData()
     {
-        string targetFolder = Path.Combine(targetBase, assetName);
-        string markerFile = Path.Combine(targetFolder, ".copy_complete");
+        if (dataPrepared)
+            return;
 
-        bool needsCopy = true;
+        CopyAssetFolder("MelonLoader", Exports.DataDir);
+        CopyAssetFolder("dotnet", $"/data/data/{PackageName}");
 
-        if (Directory.Exists(targetFolder))
+        // Loaded through Java, which registers it for native-method lookup (the trust manager calls back into it) and runs its JNI_OnLoad
+        AndroidLoadingScreen.LoadLibrary(Path.Combine(DotnetDir!, "native", "libSystem.Security.Cryptography.Native.Android.so"));
+        dataPrepared = true;
+    }
+
+    private static void CopyAssetFolder(string assetName, string targetBase)
+    {
+        string marker = Path.Combine(targetBase, assetName, CopyMarker);
+        if (File.Exists(marker))
         {
-            if (File.Exists(markerFile))
-            {
-                DateTime lastComplete = File.GetLastWriteTimeUtc(markerFile);
-                if (lastComplete > cutoffDate)
-                {
-                    Exports.AndroidLog($"{assetName} folder is already up-to-date");
-                    needsCopy = false;
-                }
-            }
+            Exports.AndroidLog($"{assetName} folder is already up-to-date");
+            return;
         }
 
-        if (needsCopy)
-        {
-            Exports.AndroidLog($"Copying {assetName} assets...");
-            if (Directory.Exists(targetFolder))
-                Directory.Delete(targetFolder, true);
+        Exports.AndroidLog($"Copying {assetName} assets...");
+        AndroidLoadingScreen.Show(false);
+        AndroidLoadingScreen.Update("Copying files", -1);
 
-            APKAssetManager.SaveItemToDirectory(assetName, copyBase, includeInitial: true);
-
-            Directory.CreateDirectory(targetFolder);
-            File.WriteAllText(markerFile, $"Copied at {DateTime.UtcNow:o}");
-        }
+        APKAssetManager.SaveItemToDirectory(assetName, targetBase, includeInitial: true);
+        File.WriteAllText(marker, $"Copied at {DateTime.UtcNow:o}");
+        Exports.AndroidLog($"Copied {assetName} assets");
     }
     
     public static string GetDataDir()

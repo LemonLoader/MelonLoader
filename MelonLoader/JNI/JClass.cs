@@ -122,7 +122,7 @@ public class JClass : JObject
 
     public void CallStaticVoidMethod(string name, string sig, params JValue[] args)
     {
-        JNI.CallStaticVoidMethod(this, this.GetMethodID(name, sig), args);
+        JNI.CallStaticVoidMethod(this, this.GetStaticMethodID(name, sig), args);
     }
 
     public T CallObjectMethod<T>(JObject obj, string name, string sig, params JValue[] args) where T : JObject, new()

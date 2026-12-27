@@ -5,6 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using MelonLoader.Bootstrap.RuntimeHandlers.Dotnet;
+#if ANDROID
+using MelonLoader.Bootstrap.Proxy.Android;
+using MelonLoader.Utils;
+#endif
 
 namespace MelonLoader.Bootstrap.RuntimeHandlers.Il2Cpp;
 
@@ -44,8 +48,20 @@ internal static class Il2CppHandler
 
         var domain = il2cpp.Init(a);
 
-        DotnetHandler.Initialize();
         il2cppInitDone = true;
+#if ANDROID
+        try
+        {
+            AndroidBootstrap.PrepareData();
+        }
+        catch (Exception ex)
+        {
+            Core.Logger.Error($"Failed to copy MelonLoader's files, starting the game without it: {ex}");
+            AndroidLoadingScreen.Hide();
+            return domain;
+        }
+#endif
+        DotnetHandler.Initialize();
 
         return domain;
     }
@@ -64,6 +80,9 @@ internal static class Il2CppHandler
         MelonDebug.Log("Invoke hijacked");
 
         DotnetHandler.Start();
+#if ANDROID
+        AndroidLoadingScreen.Hide();
+#endif
 
         return result;
     }

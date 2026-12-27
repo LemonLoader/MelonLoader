@@ -15,9 +15,13 @@ namespace MelonLoader.InternalUtils
 
         internal static int LoadAndRun(LemonFunc<int> functionToWaitForAsync)
         {
+#if ANDROID
+            return AndroidStartScreen.Run(functionToWaitForAsync);
+#else
             //var module = MelonModule.Load(moduleInfo);
             //if (module == null)
                 return functionToWaitForAsync();
+#endif
 
             //var result = module.SendMessage("LoadAndRun", functionToWaitForAsync);
             //if (result is int resultCode)

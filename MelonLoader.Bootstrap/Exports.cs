@@ -75,18 +75,15 @@ internal static class Exports
         if (!AndroidBootstrap.EnsurePerms())
             throw new Exception("Permissions not granted! MelonLoader cannot continue without proper permissions.");
 
+        Directory.CreateDirectory(DataDir);
         APKAssetManager.Initialize();
         AndroidLog("JNI initialized!");
 
-        AndroidBootstrap.CopyMelonLoaderData(AndroidBootstrap.GetApkModificationDate());
-        AndroidLog("MelonLoader data copied to external storage!");
+        AndroidBootstrap.RemoveOldData(AndroidBootstrap.GetApkModificationDate());
 
-        // System.load registers the library for Java native-method lookup (the trust manager calls back into it) and runs its JNI_OnLoad
-        string cryptoLib = Path.Combine(AndroidBootstrap.DotnetDir!, "native", "libSystem.Security.Cryptography.Native.Android.so");
-        using JClass systemClass = JNI.FindClass("java/lang/System");
-        using JString cryptoPath = JNI.NewString(cryptoLib);
-        JNI.CallStaticVoidMethod(systemClass, JNI.GetStaticMethodID(systemClass, "load", "(Ljava/lang/String;)V"), new JValue(cryptoPath));
-        JNI.CheckExceptionAndThrow();
+        // This is the UI thread, so nothing can be drawn while copying here. Wait for Unity's thread if there's something to show.
+        if (!AndroidLoadingScreen.Available)
+            AndroidBootstrap.PrepareData();
 #else
         DataDir = Path.Combine(ProcessDirectory, "Data");
         if (!Directory.Exists(DataDir))
