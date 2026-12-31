@@ -79,7 +79,7 @@ internal static class Exports
         APKAssetManager.Initialize();
         AndroidLog("JNI initialized!");
 
-        AndroidBootstrap.RemoveOldData(AndroidBootstrap.GetApkModificationDate());
+        AndroidBootstrap.CheckForOldData(AndroidBootstrap.GetApkModificationDate());
 
         // This is the UI thread, so nothing can be drawn while copying here. Wait for Unity's thread if there's something to show.
         if (!AndroidLoadingScreen.Available)
